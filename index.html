@@ -1,0 +1,621 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Star Catcher</title>
+    <!-- Tailwind CSS for clean layout and typography -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Fredoka for a playful arcade feel -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Fredoka', sans-serif;
+            touch-action: none; /* Prevents pull-to-refresh and scrolling on mobile */
+            user-select: none;
+            -webkit-user-select: none;
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%);
+            overflow: hidden;
+        }
+
+        /* Custom animated gradient button */
+        .btn-bubble {
+            background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+            box-shadow: 0 6px 0 #92400e, 0 12px 20px rgba(0,0,0,0.4);
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        .btn-bubble:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #92400e, 0 6px 10px rgba(0,0,0,0.4);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+            box-shadow: 0 4px 0 #0369a1, 0 8px 15px rgba(0,0,0,0.3);
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        .btn-secondary:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #0369a1, 0 4px 8px rgba(0,0,0,0.3);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 1rem;
+        }
+
+        /* Subtle glowing animation for title */
+        @keyframes glow {
+            0%, 100% { text-shadow: 0 0 15px rgba(251, 191, 36, 0.7); }
+            50% { text-shadow: 0 0 30px rgba(251, 191, 36, 1), 0 0 10px #fff; }
+        }
+        .title-glow {
+            animation: glow 2.5s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col items-center justify-center p-2 sm:p-4 text-white">
+
+    <!-- Main Game Container -->
+    <div class="w-full max-w-md h-full max-h-[820px] flex flex-col gap-3 relative">
+        
+        <!-- Top HUD Bar (Score, Lives, Best Score) -->
+        <div class="flex items-center justify-between bg-slate-900/70 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-2.5 shadow-xl">
+            <div class="flex flex-col">
+                <span class="text-[10px] uppercase tracking-wider text-indigo-300 font-semibold">Score</span>
+                <span id="scoreDisplay" class="text-2xl font-bold text-amber-400 leading-none">0</span>
+            </div>
+
+            <!-- Lives Display -->
+            <div id="livesDisplay" class="flex items-center gap-1 text-xl" aria-label="Lives">
+                <span>❤️</span><span>❤️</span><span>❤️</span>
+            </div>
+
+            <div class="flex flex-col items-end">
+                <span class="text-[10px] uppercase tracking-wider text-indigo-300 font-semibold">Best</span>
+                <span id="bestScoreDisplay" class="text-2xl font-bold text-sky-300 leading-none">0</span>
+            </div>
+        </div>
+
+        <!-- Game Canvas Wrapper -->
+        <div id="canvasContainer" class="relative flex-1 w-full bg-slate-950/60 border-2 border-indigo-400/30 rounded-2xl shadow-2xl overflow-hidden">
+            <canvas id="gameCanvas"></canvas>
+
+            <!-- Start Screen Overlay -->
+            <div id="startOverlay" class="absolute inset-0 bg-slate-950/75 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-10">
+                <div class="text-6xl mb-3 animate-bounce">🌟</div>
+                <h1 class="text-4xl font-bold text-amber-300 title-glow mb-2">Star Catcher</h1>
+                <p class="text-indigo-200 text-sm sm:text-base mb-6 max-w-xs">
+                    Slide your finger to catch falling <span class="text-amber-300 font-semibold">Stars</span> & <span class="text-cyan-300 font-semibold">Gems</span>. Dodge the <span class="text-rose-400 font-semibold">Bombs</span>!
+                </p>
+                <button id="startBtn" class="btn-bubble text-slate-950 font-bold text-xl px-10 py-3.5 rounded-full cursor-pointer">
+                    PLAY NOW
+                </button>
+            </div>
+
+            <!-- Game Over Overlay -->
+            <div id="gameOverOverlay" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-20">
+                <div class="text-5xl mb-2">💥</div>
+                <h2 class="text-3xl font-bold text-rose-400 mb-1">Game Over!</h2>
+                <p class="text-indigo-200 text-sm mb-5">Great effort! Try to beat your high score.</p>
+                
+                <div class="bg-slate-900/80 border border-white/10 rounded-2xl px-8 py-4 mb-6 flex gap-8">
+                    <div>
+                        <div class="text-xs uppercase text-indigo-300">Score</div>
+                        <div id="finalScore" class="text-3xl font-bold text-amber-400">0</div>
+                    </div>
+                    <div class="w-px bg-white/10"></div>
+                    <div>
+                        <div class="text-xs uppercase text-indigo-300">Best</div>
+                        <div id="finalBestScore" class="text-3xl font-bold text-sky-300">0</div>
+                    </div>
+                </div>
+
+                <button id="restartBtn" class="btn-bubble text-slate-950 font-bold text-xl px-10 py-3.5 rounded-full cursor-pointer">
+                    PLAY AGAIN
+                </button>
+            </div>
+        </div>
+
+        <!-- Bottom Touch Controls Row (Placed outside the canvas) -->
+        <div class="flex items-center justify-between gap-3 px-1">
+            <button id="leftBtn" class="btn-secondary flex-1 py-3 rounded-2xl text-white font-bold text-xl flex items-center justify-center active:opacity-90" aria-label="Move Left">
+                ◀
+            </button>
+            <button id="pauseBtn" class="bg-slate-800/90 border border-white/15 px-5 py-3 rounded-2xl text-indigo-200 font-semibold text-sm active:scale-95 transition">
+                Pause
+            </button>
+            <button id="rightBtn" class="btn-secondary flex-1 py-3 rounded-2xl text-white font-bold text-xl flex items-center justify-center active:opacity-90" aria-label="Move Right">
+                ▶
+            </button>
+        </div>
+
+    </div>
+
+    <script>
+        /**
+         * Star Catcher Mobile Game
+         * Complete self-contained HTML5 Canvas arcade game with Web Audio sound effects.
+         */
+        (function () {
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+            const container = document.getElementById('canvasContainer');
+
+            // UI Elements
+            const scoreDisplay = document.getElementById('scoreDisplay');
+            const bestScoreDisplay = document.getElementById('bestScoreDisplay');
+            const livesDisplay = document.getElementById('livesDisplay');
+            const startOverlay = document.getElementById('startOverlay');
+            const gameOverOverlay = document.getElementById('gameOverOverlay');
+            const finalScoreEl = document.getElementById('finalScore');
+            const finalBestScoreEl = document.getElementById('finalBestScore');
+            const startBtn = document.getElementById('startBtn');
+            const restartBtn = document.getElementById('restartBtn');
+            const pauseBtn = document.getElementById('pauseBtn');
+            const leftBtn = document.getElementById('leftBtn');
+            const rightBtn = document.getElementById('rightBtn');
+
+            // Audio Context for lightweight sound effects (no external files)
+            let audioCtx = null;
+            function playTone(freq, type, duration, vol = 0.1) {
+                try {
+                    if (!audioCtx) {
+                        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    }
+                    if (audioCtx.state === 'suspended') {
+                        audioCtx.resume();
+                    }
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + duration);
+                } catch (e) {
+                    // Ignore audio errors if blocked by browser
+                }
+            }
+
+            // Game State
+            let width = 360;
+            let height = 560;
+            let score = 0;
+            let bestScore = parseInt(localStorage.getItem('starCatcherBest') || '0', 10);
+            let lives = 3;
+            let isPlaying = false;
+            let isPaused = false;
+            let animationId = null;
+            let spawnTimer = 0;
+            let difficulty = 1;
+
+            // Player Basket Object
+            const player = {
+                x: 0,
+                y: 0,
+                width: 78,
+                height: 28,
+                speed: 7,
+                targetX: null
+            };
+
+            // Arrays for game entities
+            let items = [];
+            let particles = [];
+            let floatingTexts = [];
+            let bgStars = [];
+
+            // Input tracking
+            const keys = { left: false, right: false };
+
+            // Initialize background twinkling stars
+            function initBgStars() {
+                bgStars = [];
+                for (let i = 0; i < 40; i++) {
+                    bgStars.push({
+                        x: Math.random() * width,
+                        y: Math.random() * height,
+                        radius: Math.random() * 1.6 + 0.5,
+                        alpha: Math.random(),
+                        speed: Math.random() * 0.02 + 0.005
+                    });
+                }
+            }
+
+            // Responsive Canvas Sizing
+            function resizeCanvas() {
+                const rect = container.getBoundingClientRect();
+                width = rect.width;
+                height = rect.height;
+                canvas.width = width;
+                canvas.height = height;
+
+                player.y = height - 48;
+                if (player.x === 0 || player.x > width - player.width) {
+                    player.x = (width - player.width) / 2;
+                }
+                initBgStars();
+                if (!isPlaying) draw();
+            }
+
+            window.addEventListener('resize', resizeCanvas);
+
+            // Update HUD elements
+            function updateHUD() {
+                scoreDisplay.textContent = score;
+                bestScoreDisplay.textContent = bestScore;
+                let hearts = '';
+                for (let i = 0; i < 3; i++) {
+                    hearts += i < lives ? '<span>❤️</span>' : '<span class="opacity-25">🖤</span>';
+                }
+                livesDisplay.innerHTML = hearts;
+            }
+
+            // Spawn a falling item (Star, Gem, or Bomb)
+            function spawnItem() {
+                const rand = Math.random();
+                let type = 'star';
+                let emoji = '⭐';
+                let radius = 18;
+                let points = 10;
+                let speed = (2.4 + Math.random() * 1.5) * difficulty;
+
+                if (rand > 0.80) {
+                    type = 'bomb';
+                    emoji = '💣';
+                    points = 0;
+                    speed *= 1.05;
+                } else if (rand > 0.65) {
+                    type = 'gem';
+                    emoji = '💎';
+                    points = 25;
+                    speed *= 1.25;
+                }
+
+                items.push({
+                    x: Math.random() * (width - 44) + 22,
+                    y: -30,
+                    type,
+                    emoji,
+                    radius,
+                    points,
+                    speed,
+                    rotation: 0,
+                    rotSpeed: (Math.random() - 0.5) * 0.06
+                });
+            }
+
+            // Create burst particles for visual feedback
+            function createParticles(x, y, color, count = 12) {
+                for (let i = 0; i < count; i++) {
+                    particles.push({
+                        x,
+                        y,
+                        vx: (Math.random() - 0.5) * 6,
+                        vy: (Math.random() - 0.5) * 6,
+                        radius: Math.random() * 3.5 + 1.5,
+                        color,
+                        life: 1
+                    });
+                }
+            }
+
+            // Create floating score text (+10, +25, etc.)
+            function addFloatingText(x, y, text, color) {
+                floatingTexts.push({
+                    x,
+                    y,
+                    text,
+                    color,
+                    life: 1
+                });
+            }
+
+            // Start or Restart Game
+            function startGame() {
+                score = 0;
+                lives = 3;
+                difficulty = 1;
+                items = [];
+                particles = [];
+                floatingTexts = [];
+                isPlaying = true;
+                isPaused = false;
+                spawnTimer = 0;
+                player.x = (width - player.width) / 2;
+                player.targetX = null;
+
+                pauseBtn.textContent = 'Pause';
+                startOverlay.classList.add('hidden');
+                gameOverOverlay.classList.add('hidden');
+                updateHUD();
+
+                playTone(520, 'sine', 0.12, 0.08);
+                if (animationId) cancelAnimationFrame(animationId);
+                gameLoop();
+            }
+
+            // End Game
+            function endGame() {
+                isPlaying = false;
+                if (score > bestScore) {
+                    bestScore = score;
+                    localStorage.setItem('starCatcherBest', bestScore);
+                }
+                finalScoreEl.textContent = score;
+                finalBestScoreEl.textContent = bestScore;
+                updateHUD();
+                gameOverOverlay.classList.remove('hidden');
+                playTone(150, 'sawtooth', 0.35, 0.12);
+            }
+
+            // Update game logic
+            function update() {
+                if (!isPlaying || isPaused) return;
+
+                // Slowly increase difficulty with score
+                difficulty = 1 + Math.min(score / 400, 1.8);
+
+                // Keyboard & button movement
+                if (keys.left) {
+                    player.targetX = null;
+                    player.x -= player.speed;
+                }
+                if (keys.right) {
+                    player.targetX = null;
+                    player.x += player.speed;
+                }
+
+                // Smooth touch/mouse drag movement
+                if (player.targetX !== null) {
+                    const dx = player.targetX - (player.x + player.width / 2);
+                    player.x += dx * 0.28;
+                }
+
+                // Keep player inside canvas bounds
+                if (player.x < 6) player.x = 6;
+                if (player.x > width - player.width - 6) player.x = width - player.width - 6;
+
+                // Spawn items based on timer
+                spawnTimer++;
+                const spawnRate = Math.max(24, Math.floor(58 / difficulty));
+                if (spawnTimer >= spawnRate) {
+                    spawnItem();
+                    spawnTimer = 0;
+                }
+
+                // Update falling items
+                for (let i = items.length - 1; i >= 0; i--) {
+                    const item = items[i];
+                    item.y += item.speed;
+                    item.rotation += item.rotSpeed;
+
+                    // Check collision with player basket
+                    const hitX = item.x + item.radius > player.x && item.x - item.radius < player.x + player.width;
+                    const hitY = item.y + item.radius > player.y && item.y - item.radius < player.y + player.height;
+
+                    if (hitX && hitY) {
+                        if (item.type === 'bomb') {
+                            lives--;
+                            createParticles(item.x, item.y, '#fb7185', 20);
+                            addFloatingText(item.x, item.y, 'BOOM!', '#fb7185');
+                            playTone(130, 'square', 0.25, 0.14);
+                            updateHUD();
+                            items.splice(i, 1);
+                            if (lives <= 0) {
+                                endGame();
+                                return;
+                            }
+                        } else {
+                            score += item.points;
+                            const color = item.type === 'gem' ? '#38bdf8' : '#fbbf24';
+                            createParticles(item.x, item.y, color, 14);
+                            addFloatingText(item.x, item.y, `+${item.points}`, color);
+                            playTone(item.type === 'gem' ? 880 : 660, 'triangle', 0.12, 0.1);
+                            if (score > bestScore) {
+                                bestScore = score;
+                            }
+                            updateHUD();
+                            items.splice(i, 1);
+                        }
+                        continue;
+                    }
+
+                    // Remove items that fall off screen
+                    if (item.y > height + 40) {
+                        items.splice(i, 1);
+                    }
+                }
+
+                // Update particles
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.life -= 0.035;
+                    if (p.life <= 0) particles.splice(i, 1);
+                }
+
+                // Update floating texts
+                for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                    const ft = floatingTexts[i];
+                    ft.y -= 1.5;
+                    ft.life -= 0.025;
+                    if (ft.life <= 0) floatingTexts.splice(i, 1);
+                }
+
+                // Twinkle background stars
+                bgStars.forEach(s => {
+                    s.alpha += s.speed;
+                    if (s.alpha > 1 || s.alpha < 0.2) s.speed = -s.speed;
+                });
+            }
+
+            // Render everything on the canvas
+            function draw() {
+                ctx.clearRect(0, 0, width, height);
+
+                // Draw background twinkling stars
+                bgStars.forEach(s => {
+                    ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                // Draw Player Basket (Sleek rounded capsule with glow)
+                ctx.save();
+                ctx.shadowColor = '#38bdf8';
+                ctx.shadowBlur = 15;
+                const grad = ctx.createLinearGradient(player.x, player.y, player.x, player.y + player.height);
+                grad.addColorStop(0, '#38bdf8');
+                grad.addColorStop(1, '#1d4ed8');
+                ctx.fillStyle = grad;
+
+                // Rounded rectangle for basket
+                const r = 12;
+                ctx.beginPath();
+                ctx.moveTo(player.x + r, player.y);
+                ctx.lineTo(player.x + player.width - r, player.y);
+                ctx.quadraticCurveTo(player.x + player.width, player.y, player.x + player.width, player.y + r);
+                ctx.lineTo(player.x + player.width, player.y + player.height - r);
+                ctx.quadraticCurveTo(player.x + player.width, player.y + player.height, player.x + player.width - r, player.y + player.height);
+                ctx.lineTo(player.x + r, player.y + player.height);
+                ctx.quadraticCurveTo(player.x, player.y + player.height, player.x, player.y + player.height - r);
+                ctx.lineTo(player.x, player.y + r);
+                ctx.quadraticCurveTo(player.x, player.y, player.x + r, player.y);
+                ctx.closePath();
+                ctx.fill();
+
+                // Inner white highlight on basket rim
+                ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(player.x + 12, player.y + 5);
+                ctx.lineTo(player.x + player.width - 12, player.y + 5);
+                ctx.stroke();
+                ctx.restore();
+
+                // Draw Falling Items
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.font = '32px sans-serif';
+                items.forEach(item => {
+                    ctx.save();
+                    ctx.translate(item.x, item.y);
+                    ctx.rotate(item.rotation);
+                    ctx.fillText(item.emoji, 0, 2);
+                    ctx.restore();
+                });
+
+                // Draw Particles
+                particles.forEach(p => {
+                    ctx.globalAlpha = Math.max(0, p.life);
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+                ctx.globalAlpha = 1;
+
+                // Draw Floating Score Texts
+                ctx.font = 'bold 20px Fredoka, sans-serif';
+                floatingTexts.forEach(ft => {
+                    ctx.globalAlpha = Math.max(0, ft.life);
+                    ctx.fillStyle = ft.color;
+                    ctx.fillText(ft.text, ft.x, ft.y);
+                });
+                ctx.globalAlpha = 1;
+            }
+
+            // Main Loop
+            function gameLoop() {
+                update();
+                draw();
+                if (isPlaying) {
+                    animationId = requestAnimationFrame(gameLoop);
+                }
+            }
+
+            // Touch & Pointer Dragging directly on the canvas
+            function setTargetFromEvent(clientX) {
+                if (!isPlaying || isPaused) return;
+                const rect = canvas.getBoundingClientRect();
+                player.targetX = clientX - rect.left;
+            }
+
+            canvas.addEventListener('touchstart', (e) => {
+                if (e.touches.length > 0) {
+                    setTargetFromEvent(e.touches[0].clientX);
+                }
+            }, { passive: true });
+
+            canvas.addEventListener('touchmove', (e) => {
+                if (e.touches.length > 0) {
+                    setTargetFromEvent(e.touches[0].clientX);
+                }
+            }, { passive: true });
+
+            let isMouseDown = false;
+            canvas.addEventListener('mousedown', (e) => {
+                isMouseDown = true;
+                setTargetFromEvent(e.clientX);
+            });
+            window.addEventListener('mousemove', (e) => {
+                if (isMouseDown) setTargetFromEvent(e.clientX);
+            });
+            window.addEventListener('mouseup', () => {
+                isMouseDown = false;
+            });
+
+            // Keyboard Controls
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+                if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+            });
+            window.addEventListener('keyup', (e) => {
+                if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+                if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+            });
+
+            // Bottom On-Screen Button Controls
+            leftBtn.addEventListener('touchstart', (e) => { e.preventDefault(); keys.left = true; });
+            leftBtn.addEventListener('touchend', () => { keys.left = false; });
+            leftBtn.addEventListener('mousedown', () => { keys.left = true; });
+            leftBtn.addEventListener('mouseup', () => { keys.left = false; });
+            leftBtn.addEventListener('mouseleave', () => { keys.left = false; });
+
+            rightBtn.addEventListener('touchstart', (e) => { e.preventDefault(); keys.right = true; });
+            rightBtn.addEventListener('touchend', () => { keys.right = false; });
+            rightBtn.addEventListener('mousedown', () => { keys.right = true; });
+            rightBtn.addEventListener('mouseup', () => { keys.right = false; });
+            rightBtn.addEventListener('mouseleave', () => { keys.right = false; });
+
+            // Pause Toggle
+            pauseBtn.addEventListener('click', () => {
+                if (!isPlaying) return;
+                isPaused = !isPaused;
+                pauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
+            });
+
+            // Start & Restart Buttons
+            startBtn.addEventListener('click', startGame);
+            restartBtn.addEventListener('click', startGame);
+
+            // Initial setup on load
+            window.onload = function () {
+                updateHUD();
+                resizeCanvas();
+            };
+        })();
+    </script>
+</body>
+</html>
+```
